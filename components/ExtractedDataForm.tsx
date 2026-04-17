@@ -6,6 +6,8 @@ type Props = {
   data: ExtractedData;
   onChange: (data: ExtractedData) => void;
   onGeneratePDF: () => void;
+  onGenerateXlsx: () => void;
+  isGeneratingXlsx: boolean;
   onBack: () => void;
 };
 
@@ -64,7 +66,14 @@ const SECTIONS: { title: string; fields: FieldConfig[] }[] = [
   },
 ];
 
-export default function ExtractedDataForm({ data, onChange, onGeneratePDF, onBack }: Props) {
+export default function ExtractedDataForm({
+  data,
+  onChange,
+  onGeneratePDF,
+  onGenerateXlsx,
+  isGeneratingXlsx,
+  onBack,
+}: Props) {
   const handleChange = (key: keyof ExtractedData, value: string) => {
     onChange({ ...data, [key]: value });
   };
@@ -72,7 +81,11 @@ export default function ExtractedDataForm({ data, onChange, onGeneratePDF, onBac
   return (
     <div className="space-y-4">
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
-        AIが書類から情報を抽出しました。内容を確認・修正してからPDFを生成してください。
+        AIが書類から情報を抽出しました。内容を確認・修正してから Excel もしくは PDF を出力してください。
+        <br />
+        <span className="text-xs">
+          ※ Excel は三重県様式テンプレートに書き込んだ `.xlsx` ファイルをダウンロードします。
+        </span>
       </div>
 
       {SECTIONS.map((section) => (
@@ -100,7 +113,7 @@ export default function ExtractedDataForm({ data, onChange, onGeneratePDF, onBac
       ))}
 
       {/* Action buttons */}
-      <div className="flex gap-3">
+      <div className="flex flex-col sm:flex-row gap-3">
         <button
           onClick={onBack}
           className="px-6 py-3 border border-gray-300 text-gray-600 rounded-lg font-medium hover:bg-gray-50 transition-colors"
@@ -108,10 +121,17 @@ export default function ExtractedDataForm({ data, onChange, onGeneratePDF, onBac
           戻る
         </button>
         <button
+          onClick={onGenerateXlsx}
+          disabled={isGeneratingXlsx}
+          className="flex-1 bg-green-700 text-white py-3 rounded-lg font-medium hover:bg-green-800 transition-colors text-center disabled:opacity-60 disabled:cursor-not-allowed"
+        >
+          {isGeneratingXlsx ? "生成中..." : "Excel（三重県様式）をダウンロード"}
+        </button>
+        <button
           onClick={onGeneratePDF}
           className="flex-1 bg-blue-900 text-white py-3 rounded-lg font-medium hover:bg-blue-800 transition-colors text-center"
         >
-          施工体制台帳PDFを生成する
+          PDFプレビュー / 印刷
         </button>
       </div>
     </div>

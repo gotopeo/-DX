@@ -4,6 +4,7 @@ import { useState, useCallback } from "react";
 import FileUpload from "./FileUpload";
 import ExtractedDataForm from "./ExtractedDataForm";
 import { generatePDF } from "@/lib/generatePDF";
+import { generateXlsx } from "@/lib/generateXlsx";
 
 export type ExtractedData = {
   project_name: string;
@@ -34,6 +35,7 @@ export default function MainApp() {
   const [step, setStep] = useState<Step>("upload");
   const [extractedData, setExtractedData] = useState<ExtractedData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isGeneratingXlsx, setIsGeneratingXlsx] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleFilesSelected = useCallback(async (files: File[]) => {
@@ -71,6 +73,19 @@ export default function MainApp() {
   const handleGeneratePDF = useCallback(() => {
     if (!extractedData) return;
     generatePDF(extractedData);
+  }, [extractedData]);
+
+  const handleGenerateXlsx = useCallback(async () => {
+    if (!extractedData) return;
+    setIsGeneratingXlsx(true);
+    setError(null);
+    try {
+      await generateXlsx(extractedData);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Excel生成に失敗しました");
+    } finally {
+      setIsGeneratingXlsx(false);
+    }
   }, [extractedData]);
 
   const handleReset = useCallback(() => {
@@ -119,6 +134,8 @@ export default function MainApp() {
             data={extractedData}
             onChange={handleDataChange}
             onGeneratePDF={handleGeneratePDF}
+            onGenerateXlsx={handleGenerateXlsx}
+            isGeneratingXlsx={isGeneratingXlsx}
             onBack={handleReset}
           />
         )}
