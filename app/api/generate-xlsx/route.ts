@@ -259,7 +259,8 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const sub: SubData = body.data || {};
-    const prime: PrimeProfile = body.prime || {};
+    // CompanyProfile と ProjectInfo を合成して従来の PrimeProfile 形式に変換
+    const prime: PrimeProfile = { ...(body.company || {}), ...(body.project || {}) };
 
     const templatePath = path.join(
       process.cwd(),
@@ -281,12 +282,12 @@ export async function POST(request: NextRequest) {
       worksheet.getCell(addr).value = null;
     }
 
-    // 2. 元請プロフィールから LEFT 側を埋める
-    // 工事情報とクライアント情報は元請側（＝自社の契約）がソース
+    // 2. 自社 + 案件情報から LEFT 側を埋める
     const leftData: PrimeProfile = {
       ...prime,
-      project_name: sub.project_name || prime.prime_site_name || "",
-      project_content: sub.project_content || "",
+      // 工事名・内容は案件側が主、OCR 結果があれば補助的に
+      project_name: prime.project_name || sub.project_name || "",
+      project_content: prime.project_content || sub.project_content || "",
     };
     fillLeftSide(worksheet, leftData);
 

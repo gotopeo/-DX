@@ -1,14 +1,16 @@
 import type { ExtractedData } from "@/components/MainApp";
-import type { PrimeProfile } from "@/lib/primeProfile";
+import type { CompanyProfile } from "@/lib/companyProfile";
+import type { ProjectInfo } from "@/lib/projects";
 
 export async function generateXlsx(
   data: ExtractedData,
-  prime: PrimeProfile
+  company: CompanyProfile,
+  project: ProjectInfo
 ) {
   const response = await fetch("/api/generate-xlsx", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ data, prime }),
+    body: JSON.stringify({ data, company, project }),
   });
 
   if (!response.ok) {
@@ -19,8 +21,10 @@ export async function generateXlsx(
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
+  const safeName = project.name.replace(/[\\/:*?"<>|]/g, "_");
+  const today = new Date().toISOString().slice(0, 10);
   a.href = url;
-  a.download = `施工体制台帳_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  a.download = `施工体制台帳_${safeName}_${today}.xlsx`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

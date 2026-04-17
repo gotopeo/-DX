@@ -3,10 +3,11 @@
 import { useMemo } from "react";
 import type { ExtractedData } from "./MainApp";
 import {
-  PrimeProfile,
-  savePrimeProfile,
-  DEFAULT_PRIME_PROFILE,
-} from "@/lib/primeProfile";
+  CompanyProfile,
+  DEFAULT_COMPANY_PROFILE,
+  saveCompanyProfile,
+} from "@/lib/companyProfile";
+import type { ProjectInfo } from "@/lib/projects";
 
 type Props = {
   data: ExtractedData;
@@ -15,11 +16,13 @@ type Props = {
   onGenerateXlsx: () => void;
   isGeneratingXlsx: boolean;
   onBack: () => void;
-  primeProfile: PrimeProfile;
-  onPrimeProfileChange: (p: PrimeProfile) => void;
+  company: CompanyProfile;
+  onCompanyChange: (c: CompanyProfile) => void;
+  project: ProjectInfo;
+  onProjectChange: (p: ProjectInfo) => void;
 };
 
-type FieldSource = "ocr" | "manual"; // ocr = OCRで埋められる想定, manual = 手入力前提
+type FieldSource = "ocr" | "manual";
 
 type FieldConfig<T> = {
   key: keyof T;
@@ -43,15 +46,6 @@ const SUB_SECTIONS: {
   radios?: RadioConfig<ExtractedData>[];
 }[] = [
   {
-    title: "工事情報（契約書・注文書から）",
-    fields: [
-      { key: "project_name", label: "工事名称", wide: true, source: "ocr" },
-      { key: "project_content", label: "工事内容", wide: true, source: "ocr" },
-      { key: "project_location", label: "工事場所", wide: true, source: "ocr" },
-      { key: "sub_work_content", label: "担当工事内容", wide: true, source: "ocr" },
-    ],
-  },
-  {
     title: "下請業者 基本情報",
     fields: [
       { key: "sub_company_name", label: "商号又は名称", wide: true, source: "ocr" },
@@ -60,8 +54,9 @@ const SUB_SECTIONS: {
     ],
   },
   {
-    title: "下請契約",
+    title: "下請契約 / 担当工事",
     fields: [
+      { key: "sub_work_content", label: "担当工事内容", wide: true, source: "ocr" },
       { key: "sub_contract_date", label: "契約日", placeholder: "例: 令和8年2月20日", source: "ocr" },
       { key: "sub_contract_period_start", label: "工期（自）", placeholder: "例: 令和8年3月23日", source: "ocr" },
       { key: "sub_contract_period_end", label: "工期（至）", placeholder: "例: 令和8年8月10日", source: "ocr" },
@@ -109,14 +104,14 @@ const SUB_SECTIONS: {
   },
 ];
 
-// ==== 元請プロフィール（事前登録・手入力）フィールド定義 ====
-const PRIME_SECTIONS: {
+// ==== 自社（会社固定）フィールド定義 ====
+const COMPANY_SECTIONS: {
   title: string;
-  fields?: FieldConfig<PrimeProfile>[];
-  radios?: RadioConfig<PrimeProfile>[];
+  fields?: FieldConfig<CompanyProfile>[];
+  radios?: RadioConfig<CompanyProfile>[];
 }[] = [
   {
-    title: "元請会社情報",
+    title: "会社情報",
     fields: [
       { key: "prime_company_name", label: "商号又は名称", wide: true, source: "manual" },
       { key: "prime_company_id", label: "事業者ID", source: "manual" },
@@ -125,7 +120,7 @@ const PRIME_SECTIONS: {
     ],
   },
   {
-    title: "元請 建設業許可",
+    title: "建設業許可",
     fields: [
       { key: "prime_license_type", label: "許可業種", wide: true, source: "manual" },
       { key: "prime_license_number", label: "許可番号", source: "manual" },
@@ -137,20 +132,7 @@ const PRIME_SECTIONS: {
     ],
   },
   {
-    title: "発注者・現場",
-    fields: [
-      { key: "client_name", label: "発注者名", wide: true, source: "manual" },
-      { key: "client_address", label: "発注者住所", wide: true, source: "manual" },
-      { key: "client_supervisor_name", label: "発注者の監督員名", source: "manual" },
-      { key: "prime_site_name", label: "事業所名", wide: true, source: "manual" },
-      { key: "prime_site_id", label: "現場ID", source: "manual" },
-      { key: "prime_contract_period_start", label: "元請工期（自）", source: "manual" },
-      { key: "prime_contract_period_end", label: "元請工期（至）", source: "manual" },
-      { key: "prime_contract_date", label: "元請契約日", source: "manual" },
-    ],
-  },
-  {
-    title: "元請 社会保険",
+    title: "社会保険",
     fields: [
       { key: "prime_health_branch", label: "健康保険 事業所整理記号", source: "manual" },
       { key: "prime_pension_branch", label: "厚生年金 事業所整理記号", source: "manual" },
@@ -160,6 +142,40 @@ const PRIME_SECTIONS: {
       { key: "prime_health_insurance", label: "健康保険", options: ["加入", "未加入", "適用除外"], source: "manual" },
       { key: "prime_pension_insurance", label: "厚生年金保険", options: ["加入", "未加入", "適用除外"], source: "manual" },
       { key: "prime_employment_insurance", label: "雇用保険", options: ["加入", "未加入", "適用除外"], source: "manual" },
+    ],
+  },
+];
+
+// ==== 案件情報フィールド定義 ====
+const PROJECT_SECTIONS: {
+  title: string;
+  fields?: FieldConfig<ProjectInfo>[];
+  radios?: RadioConfig<ProjectInfo>[];
+}[] = [
+  {
+    title: "工事情報",
+    fields: [
+      { key: "project_name", label: "工事名称", wide: true, source: "ocr" },
+      { key: "project_content", label: "工事内容", wide: true, source: "ocr" },
+      { key: "project_location", label: "工事場所", wide: true, source: "ocr" },
+    ],
+  },
+  {
+    title: "発注者",
+    fields: [
+      { key: "client_name", label: "発注者名", wide: true, source: "manual" },
+      { key: "client_address", label: "発注者住所", wide: true, source: "manual" },
+      { key: "client_supervisor_name", label: "発注者の監督員名", source: "manual" },
+    ],
+  },
+  {
+    title: "現場・契約",
+    fields: [
+      { key: "prime_site_name", label: "事業所名", wide: true, source: "manual" },
+      { key: "prime_site_id", label: "現場ID", source: "manual" },
+      { key: "prime_contract_period_start", label: "元請工期（自）", source: "manual" },
+      { key: "prime_contract_period_end", label: "元請工期（至）", source: "manual" },
+      { key: "prime_contract_date", label: "元請契約日", source: "manual" },
     ],
   },
   {
@@ -183,20 +199,25 @@ export default function ExtractedDataForm({
   onGenerateXlsx,
   isGeneratingXlsx,
   onBack,
-  primeProfile,
-  onPrimeProfileChange,
+  company,
+  onCompanyChange,
+  project,
+  onProjectChange,
 }: Props) {
   const handleSubChange = (key: keyof ExtractedData, value: string) => {
     onChange({ ...data, [key]: value } as ExtractedData);
   };
 
-  const handlePrimeChange = (key: keyof PrimeProfile, value: string) => {
-    const next = { ...primeProfile, [key]: value } as PrimeProfile;
-    onPrimeProfileChange(next);
-    savePrimeProfile(next);
+  const handleCompanyChange = (key: keyof CompanyProfile, value: string) => {
+    const next = { ...company, [key]: value } as CompanyProfile;
+    onCompanyChange(next);
+    saveCompanyProfile(next);
   };
 
-  // 手入力必要件数のカウント（未入力かつ manual 指定のもの）
+  const handleProjectChange = (key: keyof ProjectInfo, value: string) => {
+    onProjectChange({ ...project, [key]: value } as ProjectInfo);
+  };
+
   const manualMissingCount = useMemo(() => {
     let n = 0;
     for (const sec of SUB_SECTIONS) {
@@ -213,19 +234,21 @@ export default function ExtractedDataForm({
   return (
     <div className="space-y-4">
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800 space-y-1">
-        <div className="font-semibold">内容を確認・編集してから出力してください。</div>
+        <div className="font-semibold">
+          案件: <span className="text-amber-900">{project.name}</span>
+        </div>
         <div>
           <span className="inline-block bg-yellow-200 text-yellow-900 text-xs font-bold px-2 py-0.5 rounded mr-1">
             手入力
           </span>
-          バッジ付きの欄は OCR では埋まらない項目です。未入力だと空欄のまま出力されます（現在 {manualMissingCount} 件未入力）。
+          バッジ付きの欄は OCR では埋まらない項目です（現在 {manualMissingCount} 件未入力）。
         </div>
         <div className="text-xs text-amber-700">
-          ※ Excel では「大臣/知事」「特定/一般」「加入/未加入/適用除外」「専任/非専任」の**選択された語のみ赤字太字で強調**されます。行政提出時は Excel で開いて〇の図形を手動で追加してください。
+          ※「大臣/知事」「特定/一般」「加入/未加入/適用除外」「専任/非専任」は選択語を赤字太字で強調します。〇は Excel の図形機能で手動追加してください。
         </div>
       </div>
 
-      {/* 下請業者データ */}
+      {/* 下請データ */}
       <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-sm text-blue-900 font-semibold">
         【下請負人】アップロード書類から抽出された内容
       </div>
@@ -233,39 +256,70 @@ export default function ExtractedDataForm({
         <SectionBlock
           key={section.title}
           title={section.title}
-          fields={section.fields}
-          radios={section.radios}
+          fields={
+            section.fields as unknown as FieldConfig<Record<string, string>>[]
+          }
+          radios={
+            section.radios as unknown as RadioConfig<Record<string, string>>[]
+          }
           values={data as unknown as Record<string, string>}
           onChange={(k, v) => handleSubChange(k as keyof ExtractedData, v)}
         />
       ))}
 
-      {/* 元請プロフィール (初回入力すれば localStorage に保存) */}
+      {/* 案件情報 */}
+      <details open className="bg-white rounded-xl border border-blue-300">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-blue-900 select-none">
+          【案件情報】{project.name}（案件ごとに保存されます）
+        </summary>
+        <div className="p-4 space-y-4">
+          {PROJECT_SECTIONS.map((section) => (
+            <SectionBlock
+              key={section.title}
+              title={section.title}
+              fields={
+                section.fields as unknown as FieldConfig<Record<string, string>>[]
+              }
+              radios={
+                section.radios as unknown as RadioConfig<Record<string, string>>[]
+              }
+              values={project as unknown as Record<string, string>}
+              onChange={(k, v) => handleProjectChange(k as keyof ProjectInfo, v)}
+            />
+          ))}
+        </div>
+      </details>
+
+      {/* 会社情報 (自社固定) */}
       <details className="bg-gray-50 rounded-xl border border-gray-200">
         <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-gray-700 select-none">
-          【元請負人】自社プロフィール（初回のみ入力、次回以降は自動記憶）
+          【自社情報】会社プロフィール（一度入力すれば以降は自動で使われます）
         </summary>
         <div className="p-4 space-y-4">
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => {
-                onPrimeProfileChange(DEFAULT_PRIME_PROFILE);
-                savePrimeProfile(DEFAULT_PRIME_PROFILE);
+                onCompanyChange(DEFAULT_COMPANY_PROFILE);
+                saveCompanyProfile(DEFAULT_COMPANY_PROFILE);
               }}
               className="text-xs text-gray-500 underline"
             >
-              プロフィールをリセット
+              会社情報をリセット
             </button>
           </div>
-          {PRIME_SECTIONS.map((section) => (
+          {COMPANY_SECTIONS.map((section) => (
             <SectionBlock
               key={section.title}
               title={section.title}
-              fields={section.fields}
-              radios={section.radios}
-              values={primeProfile as unknown as Record<string, string>}
-              onChange={(k, v) => handlePrimeChange(k as keyof PrimeProfile, v)}
+              fields={
+                section.fields as unknown as FieldConfig<Record<string, string>>[]
+              }
+              radios={
+                section.radios as unknown as RadioConfig<Record<string, string>>[]
+              }
+              values={company as unknown as Record<string, string>}
+              onChange={(k, v) => handleCompanyChange(k as keyof CompanyProfile, v)}
             />
           ))}
         </div>

@@ -3,14 +3,15 @@
 import { useEffect, useState } from "react";
 import type { ExtractedData } from "@/components/MainApp";
 import {
-  DEFAULT_PRIME_PROFILE,
-  loadPrimeProfile,
-  type PrimeProfile,
-} from "@/lib/primeProfile";
+  DEFAULT_COMPANY_PROFILE,
+  type CompanyProfile,
+} from "@/lib/companyProfile";
+import type { ProjectInfo } from "@/lib/projects";
 
 type PrintPayload = {
   data: ExtractedData;
-  prime: PrimeProfile;
+  company: CompanyProfile;
+  project: ProjectInfo;
 };
 
 export default function PrintPage() {
@@ -21,13 +22,8 @@ export default function PrintPage() {
     if (raw) {
       try {
         const parsed = JSON.parse(raw);
-        if (parsed.data && parsed.prime) {
+        if (parsed?.data && parsed?.company && parsed?.project) {
           setPayload(parsed);
-        } else {
-          setPayload({
-            data: parsed,
-            prime: loadPrimeProfile() || DEFAULT_PRIME_PROFILE,
-          });
         }
       } catch {
         // ignore
@@ -43,7 +39,8 @@ export default function PrintPage() {
     );
   }
 
-  const { data, prime } = payload;
+  const { data, company, project } = payload;
+  const left = { ...DEFAULT_COMPANY_PROFILE, ...company, ...project };
   const val = (v: string) => (v || "").trim() || "　";
   const radio = (selected: string, options: string[]) =>
     options
@@ -94,50 +91,50 @@ export default function PrintPage() {
               施 工 体 制 台 帳
             </h1>
             <p style={{ fontSize: "8pt", color: "#555" }}>
-              （建設業法第24条の８第１項の規定により作成）
+              （建設業法第24条の８第１項の規定により作成） / 案件: {project.name}
             </p>
           </div>
 
           <Section title="工事情報">
-            <Row label="工事名称" value={val(data.project_name)} />
-            <Row label="工事内容" value={val(data.project_content)} />
-            <Row label="工事場所" value={val(data.project_location)} />
-            <Row label="発注者名" value={val(prime.client_name)} />
-            <Row label="発注者住所" value={val(prime.client_address)} />
+            <Row label="工事名称" value={val(left.project_name)} />
+            <Row label="工事内容" value={val(left.project_content)} />
+            <Row label="工事場所" value={val(left.project_location)} />
+            <Row label="発注者名" value={val(left.client_name)} />
+            <Row label="発注者住所" value={val(left.client_address)} />
             <Row
               label="元請 工期"
-              value={`自 ${val(prime.prime_contract_period_start)} ／ 至 ${val(
-                prime.prime_contract_period_end
+              value={`自 ${val(left.prime_contract_period_start)} ／ 至 ${val(
+                left.prime_contract_period_end
               )}`}
             />
           </Section>
 
           <Section title="元請負人に関する事項">
-            <Row label="商号又は名称" value={val(prime.prime_company_name)} />
-            <Row label="住所" value={val(prime.prime_company_address)} />
-            <Row label="代表者名" value={val(prime.prime_company_representative)} />
-            <Row label="許可業種" value={val(prime.prime_license_type)} />
-            <Row label="許可番号" value={val(prime.prime_license_number)} />
+            <Row label="商号又は名称" value={val(left.prime_company_name)} />
+            <Row label="住所" value={val(left.prime_company_address)} />
+            <Row label="代表者名" value={val(left.prime_company_representative)} />
+            <Row label="許可業種" value={val(left.prime_license_type)} />
+            <Row label="許可番号" value={val(left.prime_license_number)} />
             <Row
               label="許可区分"
-              value={`${radio(prime.prime_license_minister_gov, [
+              value={`${radio(left.prime_license_minister_gov, [
                 "大臣",
                 "知事",
-              ])}　／　${radio(prime.prime_license_class, ["特定", "一般"])}`}
+              ])}　／　${radio(left.prime_license_class, ["特定", "一般"])}`}
             />
-            <Row label="許可有効期限" value={val(prime.prime_license_expiry)} />
+            <Row label="許可有効期限" value={val(left.prime_license_expiry)} />
             <Row
               label="監理/主任技術者"
-              value={`${val(prime.prime_chief_engineer_name)}　（${radio(
-                prime.prime_chief_engineer_assignment,
+              value={`${val(left.prime_chief_engineer_name)}　（${radio(
+                left.prime_chief_engineer_assignment,
                 ["専任", "非専任"]
               )}）`}
             />
             <Row
               label="技術者 資格"
-              value={val(prime.prime_chief_engineer_qualification)}
+              value={val(left.prime_chief_engineer_qualification)}
             />
-            <Row label="現場代理人" value={val(prime.prime_site_manager_name)} />
+            <Row label="現場代理人" value={val(left.prime_site_manager_name)} />
           </Section>
 
           <Section title="下請負人に関する事項">

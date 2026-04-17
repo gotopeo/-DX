@@ -3,45 +3,45 @@
 import { useState, useCallback, useEffect } from "react";
 import FileUpload from "./FileUpload";
 import ExtractedDataForm from "./ExtractedDataForm";
+import ProjectSelector from "./ProjectSelector";
 import { generatePDF } from "@/lib/generatePDF";
 import { generateXlsx } from "@/lib/generateXlsx";
 import {
-  DEFAULT_PRIME_PROFILE,
-  PrimeProfile,
-  loadPrimeProfile,
-} from "@/lib/primeProfile";
+  CompanyProfile,
+  DEFAULT_COMPANY_PROFILE,
+  loadCompanyProfile,
+} from "@/lib/companyProfile";
+import {
+  ProjectInfo,
+  loadActiveProjectId,
+  loadProjects,
+  saveProject,
+} from "@/lib/projects";
 
-// Fields marked (manual) cannot reliably be OCR'd — the UI highlights them
-// so the user knows to verify or enter them by hand.
 export type RadioMinisterGov = "大臣" | "知事" | "";
 export type RadioContractClass = "特定" | "一般" | "";
 export type RadioInsurance = "加入" | "未加入" | "適用除外" | "";
 export type RadioAssignment = "専任" | "非専任" | "";
 
 export type SubcontractorData = {
-  // 会社情報
   sub_company_name: string;
   sub_company_address: string;
   sub_company_representative: string;
-  // 契約
   sub_contract_date: string;
   sub_contract_period_start: string;
   sub_contract_period_end: string;
   sub_work_content: string;
-  // 建設業許可
   sub_license_type: string;
   sub_license_number: string;
   sub_license_expiry: string;
   sub_license_minister_gov: RadioMinisterGov;
   sub_license_class: RadioContractClass;
-  // 保険
   sub_health_insurance: RadioInsurance;
   sub_pension_insurance: RadioInsurance;
   sub_employment_insurance: RadioInsurance;
   sub_health_branch: string;
   sub_pension_branch: string;
   sub_employment_number: string;
-  // 技術者・代理人
   sub_site_manager_name: string;
   sub_chief_engineer_name: string;
   sub_chief_engineer_qualification: string;
@@ -52,17 +52,10 @@ export type SubcontractorData = {
   sub_specialist_engineer_name: string;
 };
 
-export type ExtractedData = SubcontractorData & {
-  // プロジェクト情報 (OCR if present in contract)
-  project_name: string;
-  project_content: string;
-  project_location: string;
-};
+// OCR が拾った工事情報は案件側にマージされるのでここには残さない
+export type ExtractedData = SubcontractorData;
 
-const EMPTY: ExtractedData = {
-  project_name: "",
-  project_content: "",
-  project_location: "",
+const EMPTY_SUB: SubcontractorData = {
   sub_company_name: "",
   sub_company_address: "",
   sub_company_representative: "",
@@ -96,66 +89,108 @@ type Step = "upload" | "review";
 export default function MainApp() {
   const [step, setStep] = useState<Step>("upload");
   const [extractedData, setExtractedData] = useState<ExtractedData | null>(null);
-  const [primeProfile, setPrimeProfile] = useState<PrimeProfile>(
-    DEFAULT_PRIME_PROFILE
-  );
+
+  const [company, setCompany] = useState<CompanyProfile>(DEFAULT_COMPANY_PROFILE);
+  const [projects, setProjects] = useState<ProjectInfo[]>([]);
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+
   const [isLoading, setIsLoading] = useState(false);
   const [isGeneratingXlsx, setIsGeneratingXlsx] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setPrimeProfile(loadPrimeProfile());
+    setCompany(loadCompanyProfile());
+    setProjects(loadProjects());
+    setActiveProjectId(loadActiveProjectId());
   }, []);
 
-  const handleFilesSelected = useCallback(async (files: File[]) => {
-    setIsLoading(true);
-    setError(null);
+  const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
 
-    try {
-      const formData = new FormData();
-      files.forEach((file) => formData.append("files", file));
-
-      const response = await fetch("/api/extract", {
-        method: "POST",
-        body: formData,
+  const updateActiveProject = useCallback(
+    (next: ProjectInfo) => {
+      saveProject(next);
+      setProjects((prev) => {
+        const idx = prev.findIndex((p) => p.id === next.id);
+        if (idx === -1) return [...prev, next];
+        const copy = prev.slice();
+        copy[idx] = next;
+        return copy;
       });
+    },
+    []
+  );
 
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.error || "抽出に失敗しました");
+  const handleFilesSelected = useCallback(
+    async (files: File[]) => {
+      if (!activeProject) {
+        setError("先に案件を選択または作成してください。");
+        return;
       }
+      setIsLoading(true);
+      setError(null);
 
-      setExtractedData({ ...EMPTY, ...result.data });
-      setStep("review");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "エラーが発生しました");
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+      try {
+        const formData = new FormData();
+        files.forEach((file) => formData.append("files", file));
+
+        const response = await fetch("/api/extract", {
+          method: "POST",
+          body: formData,
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.error || "抽出に失敗しました");
+        }
+
+        // OCR が拾った工事情報は案件側に補完的にマージ（既存値を上書きしない）
+        const extracted = result.data || {};
+        const projectFieldsFromOcr: Partial<ProjectInfo> = {};
+        for (const key of [
+          "project_name",
+          "project_content",
+          "project_location",
+        ] as const) {
+          const v = extracted[key];
+          if (v && !activeProject[key]) projectFieldsFromOcr[key] = v;
+        }
+        if (Object.keys(projectFieldsFromOcr).length > 0) {
+          updateActiveProject({ ...activeProject, ...projectFieldsFromOcr });
+        }
+
+        setExtractedData({ ...EMPTY_SUB, ...extracted });
+        setStep("review");
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "エラーが発生しました");
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [activeProject, updateActiveProject]
+  );
 
   const handleDataChange = useCallback((data: ExtractedData) => {
     setExtractedData(data);
   }, []);
 
   const handleGeneratePDF = useCallback(() => {
-    if (!extractedData) return;
-    generatePDF(extractedData);
-  }, [extractedData]);
+    if (!extractedData || !activeProject) return;
+    generatePDF(extractedData, company, activeProject);
+  }, [extractedData, company, activeProject]);
 
   const handleGenerateXlsx = useCallback(async () => {
-    if (!extractedData) return;
+    if (!extractedData || !activeProject) return;
     setIsGeneratingXlsx(true);
     setError(null);
     try {
-      await generateXlsx(extractedData, primeProfile);
+      await generateXlsx(extractedData, company, activeProject);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Excel生成に失敗しました");
     } finally {
       setIsGeneratingXlsx(false);
     }
-  }, [extractedData, primeProfile]);
+  }, [extractedData, company, activeProject]);
 
   const handleReset = useCallback(() => {
     setStep("upload");
@@ -169,14 +204,14 @@ export default function MainApp() {
         <div className="max-w-5xl mx-auto px-4 py-4">
           <h1 className="text-xl font-bold">施工体制台帳 作成ツール</h1>
           <p className="text-blue-200 text-sm mt-0.5">
-            下請業者の書類をアップロード → 三重県様式に自動書き込み
+            案件ごとに管理、下請書類を OCR → 三重県様式に自動書き込み
           </p>
         </div>
       </header>
 
       <div className="max-w-5xl mx-auto px-4 py-4">
         <div className="flex items-center gap-2 text-sm">
-          <StepBadge num={1} label="書類アップロード" active={step === "upload"} done={step === "review"} />
+          <StepBadge num={1} label="案件選択 / アップロード" active={step === "upload"} done={step === "review"} />
           <div className="flex-1 h-px bg-gray-300" />
           <StepBadge num={2} label="内容確認・編集" active={step === "review"} done={false} />
           <div className="flex-1 h-px bg-gray-300" />
@@ -184,18 +219,35 @@ export default function MainApp() {
         </div>
       </div>
 
-      <main className="max-w-5xl mx-auto px-4 pb-12">
+      <main className="max-w-5xl mx-auto px-4 pb-12 space-y-4">
         {error && (
-          <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+          <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
             {error}
           </div>
         )}
 
         {step === "upload" && (
-          <FileUpload onFilesSelected={handleFilesSelected} isLoading={isLoading} />
+          <>
+            <ProjectSelector
+              projects={projects}
+              activeId={activeProjectId}
+              onProjectsChange={setProjects}
+              onActiveChange={setActiveProjectId}
+            />
+            {activeProject ? (
+              <FileUpload
+                onFilesSelected={handleFilesSelected}
+                isLoading={isLoading}
+              />
+            ) : (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
+                案件を選択または作成すると、書類アップロード欄が表示されます。
+              </div>
+            )}
+          </>
         )}
 
-        {step === "review" && extractedData && (
+        {step === "review" && extractedData && activeProject && (
           <ExtractedDataForm
             data={extractedData}
             onChange={handleDataChange}
@@ -203,8 +255,10 @@ export default function MainApp() {
             onGenerateXlsx={handleGenerateXlsx}
             isGeneratingXlsx={isGeneratingXlsx}
             onBack={handleReset}
-            primeProfile={primeProfile}
-            onPrimeProfileChange={setPrimeProfile}
+            company={company}
+            onCompanyChange={setCompany}
+            project={activeProject}
+            onProjectChange={updateActiveProject}
           />
         )}
       </main>
