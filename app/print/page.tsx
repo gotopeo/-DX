@@ -1,19 +1,41 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ExtractedData } from "@/components/MainApp";
+import type { ExtractedData } from "@/components/MainApp";
+import {
+  DEFAULT_PRIME_PROFILE,
+  loadPrimeProfile,
+  type PrimeProfile,
+} from "@/lib/primeProfile";
+
+type PrintPayload = {
+  data: ExtractedData;
+  prime: PrimeProfile;
+};
 
 export default function PrintPage() {
-  const [data, setData] = useState<ExtractedData | null>(null);
+  const [payload, setPayload] = useState<PrintPayload | null>(null);
 
   useEffect(() => {
     const raw = sessionStorage.getItem("sekou-taisei-data");
     if (raw) {
-      setData(JSON.parse(raw));
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed.data && parsed.prime) {
+          setPayload(parsed);
+        } else {
+          setPayload({
+            data: parsed,
+            prime: loadPrimeProfile() || DEFAULT_PRIME_PROFILE,
+          });
+        }
+      } catch {
+        // ignore
+      }
     }
   }, []);
 
-  if (!data) {
+  if (!payload) {
     return (
       <div className="flex items-center justify-center min-h-screen text-gray-500">
         データがありません
@@ -21,11 +43,15 @@ export default function PrintPage() {
     );
   }
 
-  const val = (v: string) => v || "　";
+  const { data, prime } = payload;
+  const val = (v: string) => (v || "").trim() || "　";
+  const radio = (selected: string, options: string[]) =>
+    options
+      .map((opt) => (opt === selected ? `【${opt}】` : opt))
+      .join("　");
 
   return (
     <>
-      {/* Print controls - hidden when printing */}
       <div className="print:hidden fixed top-0 left-0 right-0 bg-blue-900 text-white px-6 py-3 flex items-center justify-between z-10 shadow">
         <span className="font-semibold">施工体制台帳 プレビュー</span>
         <div className="flex gap-3">
@@ -44,7 +70,6 @@ export default function PrintPage() {
         </div>
       </div>
 
-      {/* Document */}
       <div className="print:mt-0 mt-14 bg-gray-100 min-h-screen print:bg-white">
         <div
           className="bg-white mx-auto shadow print:shadow-none"
@@ -52,13 +77,20 @@ export default function PrintPage() {
             width: "210mm",
             minHeight: "297mm",
             padding: "15mm 15mm 15mm 15mm",
-            fontFamily: '"Hiragino Kaku Gothic ProN", "Meiryo", "MS Gothic", sans-serif',
+            fontFamily:
+              '"Hiragino Kaku Gothic ProN", "Meiryo", "MS Gothic", sans-serif',
             fontSize: "10pt",
           }}
         >
-          {/* Document title */}
           <div className="text-center mb-4">
-            <h1 style={{ fontSize: "16pt", fontWeight: "bold", letterSpacing: "0.2em", marginBottom: "2mm" }}>
+            <h1
+              style={{
+                fontSize: "16pt",
+                fontWeight: "bold",
+                letterSpacing: "0.2em",
+                marginBottom: "2mm",
+              }}
+            >
               施 工 体 制 台 帳
             </h1>
             <p style={{ fontSize: "8pt", color: "#555" }}>
@@ -66,50 +98,123 @@ export default function PrintPage() {
             </p>
           </div>
 
-          {/* 工事情報 */}
           <Section title="工事情報">
             <Row label="工事名称" value={val(data.project_name)} />
             <Row label="工事内容" value={val(data.project_content)} />
             <Row label="工事場所" value={val(data.project_location)} />
-            <Row label="発注者名" value={val(data.client_name)} />
-            <Row label="発注者住所" value={val(data.client_address)} />
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr" }}>
-              <Row label="工期（自）" value={val(data.contract_period_start)} noBorderRight />
-              <Row label="工期（至）" value={val(data.contract_period_end)} />
-            </div>
-            <Row label="請負代金額（税込）" value={val(data.contract_amount)} />
+            <Row label="発注者名" value={val(prime.client_name)} />
+            <Row label="発注者住所" value={val(prime.client_address)} />
+            <Row
+              label="元請 工期"
+              value={`自 ${val(prime.prime_contract_period_start)} ／ 至 ${val(
+                prime.prime_contract_period_end
+              )}`}
+            />
           </Section>
 
-          {/* 元請業者情報 */}
           <Section title="元請負人に関する事項">
-            <Row label="商号又は名称" value={val(data.contractor_name)} />
-            <Row label="住所" value={val(data.contractor_address)} />
-            <Row label="代表者名" value={val(data.contractor_representative)} />
-            <Row label="建設業許可番号" value={val(data.license_number)} />
-            <Row label="許可を受けた建設業の種類" value={val(data.license_type)} />
-            <Row label="建設業許可有効期限" value={val(data.license_expiry)} />
+            <Row label="商号又は名称" value={val(prime.prime_company_name)} />
+            <Row label="住所" value={val(prime.prime_company_address)} />
+            <Row label="代表者名" value={val(prime.prime_company_representative)} />
+            <Row label="許可業種" value={val(prime.prime_license_type)} />
+            <Row label="許可番号" value={val(prime.prime_license_number)} />
+            <Row
+              label="許可区分"
+              value={`${radio(prime.prime_license_minister_gov, [
+                "大臣",
+                "知事",
+              ])}　／　${radio(prime.prime_license_class, ["特定", "一般"])}`}
+            />
+            <Row label="許可有効期限" value={val(prime.prime_license_expiry)} />
+            <Row
+              label="監理/主任技術者"
+              value={`${val(prime.prime_chief_engineer_name)}　（${radio(
+                prime.prime_chief_engineer_assignment,
+                ["専任", "非専任"]
+              )}）`}
+            />
+            <Row
+              label="技術者 資格"
+              value={val(prime.prime_chief_engineer_qualification)}
+            />
+            <Row label="現場代理人" value={val(prime.prime_site_manager_name)} />
           </Section>
 
-          {/* 社会保険 */}
-          <Section title="健康保険等の加入状況">
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr" }}>
-              <Row label="健康保険" value={val(data.health_insurance)} noBorderRight />
-              <Row label="厚生年金保険" value={val(data.pension_insurance)} noBorderRight />
-              <Row label="雇用保険" value={val(data.employment_insurance)} />
-            </div>
+          <Section title="下請負人に関する事項">
+            <Row label="商号又は名称" value={val(data.sub_company_name)} />
+            <Row label="住所" value={val(data.sub_company_address)} />
+            <Row label="代表者名" value={val(data.sub_company_representative)} />
+            <Row label="担当工事内容" value={val(data.sub_work_content)} />
+            <Row label="許可業種" value={val(data.sub_license_type)} />
+            <Row label="許可番号" value={val(data.sub_license_number)} />
+            <Row
+              label="許可区分"
+              value={`${radio(data.sub_license_minister_gov, [
+                "大臣",
+                "知事",
+              ])}　／　${radio(data.sub_license_class, ["特定", "一般"])}`}
+            />
+            <Row label="許可有効期限" value={val(data.sub_license_expiry)} />
+            <Row label="契約日" value={val(data.sub_contract_date)} />
+            <Row
+              label="下請 工期"
+              value={`自 ${val(data.sub_contract_period_start)} ／ 至 ${val(
+                data.sub_contract_period_end
+              )}`}
+            />
+            <Row
+              label="主任技術者"
+              value={`${val(data.sub_chief_engineer_name)}　（${radio(
+                data.sub_chief_engineer_assignment,
+                ["専任", "非専任"]
+              )}）`}
+            />
+            <Row
+              label="主任技術者 資格"
+              value={val(data.sub_chief_engineer_qualification)}
+            />
+            <Row label="専門技術者" value={val(data.sub_specialist_engineer_name)} />
+            <Row label="現場代理人" value={val(data.sub_site_manager_name)} />
+            <Row label="安全衛生責任者" value={val(data.sub_safety_officer_name)} />
+            <Row
+              label="安全衛生推進者"
+              value={val(data.sub_safety_supervisor_name)}
+            />
+            <Row
+              label="雇用管理責任者"
+              value={val(data.sub_employment_manager_name)}
+            />
           </Section>
 
-          {/* 技術者 */}
-          <Section title="主任技術者又は監理技術者">
-            <Row label="技術者の種別" value={val(data.engineer_type)} />
-            <Row label="氏名" value={val(data.chief_engineer_name)} />
-            <Row label="資格・免許" value={val(data.chief_engineer_qualification)} />
+          <Section title="健康保険等の加入状況（下請）">
+            <Row
+              label="健康保険"
+              value={radio(data.sub_health_insurance, ["加入", "未加入", "適用除外"])}
+            />
+            <Row
+              label="厚生年金保険"
+              value={radio(data.sub_pension_insurance, ["加入", "未加入", "適用除外"])}
+            />
+            <Row
+              label="雇用保険"
+              value={radio(data.sub_employment_insurance, ["加入", "未加入", "適用除外"])}
+            />
           </Section>
 
-          {/* 作成日・押印欄 */}
-          <div style={{ marginTop: "8mm", display: "grid", gridTemplateColumns: "1fr auto" }}>
+          <div
+            style={{
+              marginTop: "8mm",
+              display: "grid",
+              gridTemplateColumns: "1fr auto",
+            }}
+          >
             <div style={{ fontSize: "9pt", color: "#555", alignSelf: "flex-end" }}>
-              作成日：{new Date().toLocaleDateString("ja-JP", { year: "numeric", month: "long", day: "numeric" })}
+              作成日：
+              {new Date().toLocaleDateString("ja-JP", {
+                year: "numeric",
+                month: "long",
+                day: "numeric",
+              })}
             </div>
             <div style={{ textAlign: "center" }}>
               <div
@@ -166,22 +271,13 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Row({
-  label,
-  value,
-  noBorderRight,
-}: {
-  label: string;
-  value: string;
-  noBorderRight?: boolean;
-}) {
+function Row({ label, value }: { label: string; value: string }) {
   return (
     <div
       style={{
         display: "grid",
         gridTemplateColumns: "45mm 1fr",
         borderBottom: "1px solid #ddd",
-        borderRight: noBorderRight ? "none" : undefined,
       }}
     >
       <div

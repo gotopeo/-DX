@@ -1,6 +1,11 @@
-import { ExtractedData } from "@/components/MainApp";
+import type { ExtractedData } from "@/components/MainApp";
+import { loadPrimeProfile } from "@/lib/primeProfile";
 
 export function generatePDF(data: ExtractedData) {
-  sessionStorage.setItem("sekou-taisei-data", JSON.stringify(data));
+  const prime = loadPrimeProfile();
+  sessionStorage.setItem(
+    "sekou-taisei-data",
+    JSON.stringify({ data, prime })
+  );
   window.open("/print", "_blank");
 }

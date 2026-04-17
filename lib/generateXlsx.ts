@@ -1,10 +1,14 @@
-import { ExtractedData } from "@/components/MainApp";
+import type { ExtractedData } from "@/components/MainApp";
+import type { PrimeProfile } from "@/lib/primeProfile";
 
-export async function generateXlsx(data: ExtractedData) {
+export async function generateXlsx(
+  data: ExtractedData,
+  prime: PrimeProfile
+) {
   const response = await fetch("/api/generate-xlsx", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
+    body: JSON.stringify({ data, prime }),
   });
 
   if (!response.ok) {
